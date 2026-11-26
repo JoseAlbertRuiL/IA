@@ -3,7 +3,7 @@
 Ejecuta desde la raiz del proyecto:
 
 ```powershell
-python haar_cascade/haarcascade.py
+python Proyectos/Proyecto2_Caras_Desastres/1_captura_caras/haarcascade.py
 ```
 
 El script conserva la estructura del ejemplo original. Al principio puedes editar:
