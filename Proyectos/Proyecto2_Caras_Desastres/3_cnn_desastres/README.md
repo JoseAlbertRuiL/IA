@@ -1,15 +1,19 @@
-# 3. CNN de desastres naturales (pendiente)
+# 3. CNN de desastres naturales
 
-Falta el código base de Dropbox y el dataset de desastres.
+- `extraer_dataset.py`: saca cuadros de los videos a `dataset/<clase>/` (carpeta ignorada por git). Para agregar un video, añade una línea en `VIDEOS` y sus tramos en `TOMAS`.
+- `CNNriesgo.ipynb`: entrena la CNN y guarda `../modelos/desastres.keras` y `desastres_clases.json`. Solo usa CNN, sin modelos preentrenados.
+- `../4_tiempo_real/desastres_tiempo_real.py` carga ese modelo: clasifica la escena completa cada 3 cuadros y promedia las últimas 3 predicciones.
 
-## Cómo encaja con el tiempo real
+Clases: deslave, incendio, terremoto, tornado y tsunami.
 
-- La entrada es **video**. `4_tiempo_real/tiempo_real.py` toma el cuadro completo cada `cada_desastre` cuadros, lo pasa a esta CNN y promedia las últimas `suavizado` predicciones. Así el texto en pantalla no salta de una clase a otra entre cuadros.
-- Se clasifica **toda la escena**: no hay tracking ni cajas dentro de la imagen.
-- El script ya intenta cargar el modelo. Para que lo use, esta parte debe dejar en `../modelos/`:
-  - `desastres.keras`: entrada `(alto, ancho, 3)` en RGB con valores en [0, 1].
-  - `desastres_clases.json`: lista con los nombres de las clases, en el orden de salida de la red.
+## Objetivo y resultados
 
-## Dataset
+El modelo se entrena para decir en tiempo real qué desastre ocurre en `sin nombre.mp4`. **Ese video está en el entrenamiento**, recortado y completo, junto con los demás videos.
 
-Una carpeta por desastre dentro de `dataset/`, por ejemplo `dataset/incendio/`, `dataset/inundacion/`... Como el modelo verá cuadros de video, conviene sacar las imágenes de cuadros de videos (separando unos videos para entrenamiento y otros para prueba) en lugar de solo fotos sueltas.
+| Prueba | Resultado |
+|---|---|
+| Tiempo real sobre `sin nombre.mp4` completo (video de entrenamiento) | 99.6 % de los cuadros; los errores son el retraso de medio segundo o menos al cambiar de escena |
+| Test del notebook (cuadros vecinos a los de entrenamiento) | 97 % |
+| Lugares no vistos, misma red entrenada sin ellos (34 lugares, sin terremoto) | 59 % de las imágenes, 22 de 34 lugares |
+
+Las dos primeras filas no miden videos nuevos; la tercera sí. Terremoto no se ha medido con lugares no vistos, porque solo hay un video.

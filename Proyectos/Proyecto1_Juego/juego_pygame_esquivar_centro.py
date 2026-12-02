@@ -14,6 +14,8 @@ import csv
 import math
 import os
 import random
+import threading
+import time
 import warnings
 from dataclasses import asdict, dataclass
 from typing import Dict, List, Optional, Tuple
@@ -22,10 +24,10 @@ import numpy as np
 import pygame
 from sklearn.exceptions import ConvergenceWarning
 from sklearn.metrics import accuracy_score
-from sklearn.model_selection import train_test_split
+from sklearn.model_selection import GridSearchCV, GroupKFold
 from sklearn.neural_network import MLPClassifier  # red neuronal multicapa
 from sklearn.pipeline import make_pipeline
-from sklearn.preprocessing import StandardScaler
+from sklearn.preprocessing import FunctionTransformer, StandardScaler
 from sklearn.tree import DecisionTreeClassifier  # árbol de decisión
 
 BASE_W, BASE_H = 1280, 800
@@ -142,6 +144,53 @@ NOMBRE_MODELO = {
     MODELO_ARBOL: "Árbol de decisión",
     MODELO_MLP: "Red neuronal MLP",
 }
+
+
+# ---- preparación de datos (la usan los dos modelos) ----
+# Orden de las columnas de ENTRADAS_MODELO:
+#   0-3 pelota 1 (dx, dy, vx, vy) | 4-7 pelota 2 | 8-9 perseguidor (dx, dy) | 10-11 jugador (x, y)
+def calcular_caracteristicas(X, ancho: int, alto: int) -> np.ndarray:
+    """Agrega a las 12 entradas lo que una persona mira al esquivar:
+    qué tan cerca está cada peligro, hacia dónde está y si se acerca."""
+    X = np.asarray(X, dtype=float)
+    columnas = [X]
+    for b in (0, 4):  # pelota 1 y pelota 2
+        dx, dy, vx, vy = X[:, b], X[:, b + 1], X[:, b + 2], X[:, b + 3]
+        dist = np.hypot(dx, dy) + 1e-6
+        acercamiento = -(dx * vx + dy * vy) / dist  # > 0 si la pelota viene hacia el jugador
+        columnas += [dist, dx / dist, dy / dist, acercamiento]
+    cx, cy = X[:, 8], X[:, 9]
+    dist_c = np.hypot(cx, cy) + 1e-6
+    columnas += [dist_c, cx / dist_c, cy / dist_c]
+    columnas += [ancho - X[:, 10], alto - X[:, 11]]  # distancia a la pared derecha y a la de abajo
+    return np.column_stack(columnas)
+
+
+def reflejar_datos(X: np.ndarray, y: np.ndarray, ancho: int, alto: int):
+    """Multiplica los datos x4 reflejando la pantalla (horizontal, vertical y ambos).
+    Esquivar por la izquierda es lo mismo que esquivar por la derecha en espejo,
+    así los modelos aprenden las dos situaciones aunque el jugador solo viviera una."""
+    Xs, ys = [X], [y]
+    for sx, sy in ((-1, 1), (1, -1), (-1, -1)):
+        Xm = X.copy()
+        for b in (0, 4):  # pelotas: posición y velocidad
+            Xm[:, b] *= sx
+            Xm[:, b + 2] *= sx
+            Xm[:, b + 1] *= sy
+            Xm[:, b + 3] *= sy
+        Xm[:, 8] *= sx  # perseguidor
+        Xm[:, 9] *= sy
+        if sx < 0:
+            Xm[:, 10] = ancho - Xm[:, 10]  # jugador
+        if sy < 0:
+            Xm[:, 11] = alto - Xm[:, 11]
+        # la acción también se refleja: "izq" pasa a "der", "arriba" a "abajo"...
+        ym = np.array(
+            [dirs_a_accion(accion_a_dirs(a)[0] * sx, accion_a_dirs(a)[1] * sy) for a in y]
+        )
+        Xs.append(Xm)
+        ys.append(ym)
+    return np.vstack(Xs), np.concatenate(ys)
 
 
 @dataclass
@@ -371,8 +420,14 @@ class Juego:
         y = np.array([int(r["accion"]) for r in filas])
         return X, y, origen
 
+    def _caracteristicas(self) -> FunctionTransformer:
+        """Paso de los modelos que calcula las variables extra (calcular_caracteristicas)."""
+        return FunctionTransformer(
+            calcular_caracteristicas, kw_args={"ancho": self.w, "alto": self.h}
+        )
+
     def _entrenar(self, tipo: str, modelo) -> str:
-        """Entrena con el 80 % de los datos y mide la precisión con el 20 % restante."""
+        """Entrena con el primer 80 % de los frames y mide con el último 20 %."""
         datos = self._datos_entrenamiento()
         if datos is None:
             return f"Faltan datos: juega en Manual (M) al menos {MIN_MUESTRAS} frames."
@@ -380,57 +435,104 @@ class Juego:
         if len(np.unique(y)) < 2:
             return "Los datos solo tienen una acción: muévete más en Manual."
 
-        try:
-            X_tr, X_te, y_tr, y_te = train_test_split(
-                X, y, test_size=0.2, random_state=42, stratify=y
-            )
-        except ValueError:  # alguna acción tiene un solo ejemplo
-            X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.2, random_state=42)
+        # Prueba = los últimos frames jugados, no frames al azar: dos frames
+        # seguidos son casi iguales y, si uno queda en entrenamiento y otro en
+        # prueba, el modelo "acierta" sin haber aprendido a jugar.
+        corte = int(len(X) * 0.8)
+        X_tr, X_te, y_tr, y_te = X[:corte], X[corte:], y[:corte], y[corte:]
+
+        X_aum, y_aum = reflejar_datos(X_tr, y_tr, self.w, self.h)
+        parametros_fit = {}
+        if isinstance(modelo, GridSearchCV):
+            # Bloques de tiempo para la validación cruzada: cada frame y sus
+            # 3 reflejos quedan en el mismo bloque (mismo motivo que arriba).
+            bloque = np.arange(len(X_tr)) * 3 // len(X_tr)
+            parametros_fit["groups"] = np.tile(bloque, 4)
 
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", ConvergenceWarning)
-            modelo.fit(X_tr, y_tr)
+            modelo.fit(X_aum, y_aum, **parametros_fit)
 
         acc_tr = accuracy_score(y_tr, modelo.predict(X_tr))
-        acc_te = accuracy_score(y_te, modelo.predict(X_te))
+        acc_te = accuracy_score(y_te, modelo.predict(X_te)) if len(X_te) else 0.0
         self.modelos[tipo] = modelo
         self.precision[tipo] = (acc_tr, acc_te)
         self.stats[tipo] = {"frames": 0, "golpes": 0}
-        return (
+        msg = (
             f"{NOMBRE_MODELO[tipo]} listo con {len(X)} frames ({origen}): "
             f"prueba {acc_te:.0%}, entrenamiento {acc_tr:.0%}"
         )
+        if isinstance(modelo, GridSearchCV):
+            p = modelo.best_params_
+            msg += (
+                f" | mejor: profundidad {p['decisiontreeclassifier__max_depth']}, "
+                f"hoja {p['decisiontreeclassifier__min_samples_leaf']}, "
+                f"{p['decisiontreeclassifier__criterion']}"
+            )
+        return msg
+
+    def _entrenar_sin_congelar(self, entrenar, texto: str) -> str:
+        """Entrena en un hilo aparte y mientras tanto mantiene viva la ventana."""
+        resultado = {}
+
+        def tarea() -> None:
+            try:
+                resultado["msg"] = entrenar()
+            except Exception as error:  # que un error no tumbe el juego
+                resultado["msg"] = f"Error al entrenar: {error}"
+
+        hilo = threading.Thread(target=tarea, daemon=True)
+        hilo.start()
+        inicio = time.time()
+        while hilo.is_alive():
+            for e in pygame.event.get():
+                if e.type == pygame.QUIT:
+                    self.corriendo = False
+            self._dibujar_menu(f"{texto} {time.time() - inicio:.0f} s")
+            pygame.time.wait(100)
+        return resultado["msg"]
 
     # ==================================================================
     # ENTRENAMIENTO POR ÁRBOL DE DECISIÓN
     # ==================================================================
     def entrenar_arbol(self) -> str:
         # El árbol hace preguntas sobre una columna a la vez
-        # (p. ej. "¿chase_dx < 35?") hasta llegar a una hoja con la acción.
-        # Por eso no hace falta escalar las entradas.
-        modelo = DecisionTreeClassifier(
-            criterion="gini",  # medida para elegir la mejor pregunta en cada nodo
-            max_depth=12,  # niveles máximos: evita que memorice los datos
-            min_samples_leaf=5,  # cada hoja necesita al menos 5 frames
-            random_state=42,
+        # (p. ej. "¿distancia al perseguidor < 120?") hasta llegar a una hoja
+        # con la acción. Por eso no hace falta escalar las entradas.
+        arbol = make_pipeline(
+            self._caracteristicas(),  # variables extra: distancias, direcciones, paredes
+            DecisionTreeClassifier(random_state=42),
+        )
+        # GridSearchCV prueba todas las combinaciones con validación cruzada
+        # y se queda con la que mejor imita frames que no vio.
+        modelo = GridSearchCV(
+            arbol,
+            {
+                "decisiontreeclassifier__max_depth": [6, 8, 10, 12, 15],  # niveles máximos
+                "decisiontreeclassifier__min_samples_leaf": [5, 10, 20, 40],  # frames mínimos por hoja
+                "decisiontreeclassifier__criterion": ["gini", "entropy"],  # cómo elige cada pregunta
+            },
+            cv=GroupKFold(n_splits=3),
+            n_jobs=-1,  # usa todos los núcleos del procesador
         )
         return self._entrenar(MODELO_ARBOL, modelo)
 
-    # ==================================================================
+
     # ENTRENAMIENTO POR RED NEURONAL MULTICAPA (MLP)
-    # ==================================================================
+  
     def entrenar_mlp(self) -> str:
         # La red combina todas las entradas a la vez con pesos que ajusta
         # por retropropagación. Aprende mejor si las entradas están en la
         # misma escala, así que primero pasan por StandardScaler.
         modelo = make_pipeline(
+            self._caracteristicas(),  # variables extra: distancias, direcciones, paredes
             StandardScaler(),  # media 0 y desviación 1 en cada entrada
             MLPClassifier(
                 hidden_layer_sizes=(64, 32),  # 2 capas ocultas: 64 y 32 neuronas
                 activation="relu",
                 solver="adam",
                 learning_rate_init=0.001,
-                max_iter=500,  # épocas máximas
+                max_iter=150,  # épocas: más que esto memoriza los datos y juega peor
                 random_state=42,
             ),
         )
@@ -535,12 +637,14 @@ class Juego:
                             esperando = False
                     elif e.key == pygame.K_t:
                         # Entrenamiento por árbol de decisión
-                        self._dibujar_menu("Entrenando Árbol de decisión...")
-                        msg = self.entrenar_arbol()
+                        msg = self._entrenar_sin_congelar(
+                            self.entrenar_arbol, "Entrenando Árbol de decisión..."
+                        )
                     elif e.key == pygame.K_n:
                         # Entrenamiento por red neuronal multicapa (MLP)
-                        self._dibujar_menu("Entrenando Red neuronal MLP...")
-                        msg = self.entrenar_mlp()
+                        msg = self._entrenar_sin_congelar(
+                            self.entrenar_mlp, "Entrenando Red neuronal MLP..."
+                        )
                     elif e.key == pygame.K_c:
                         msg = self.exportar_csv()
                     elif e.key == pygame.K_f:

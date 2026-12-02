@@ -1,2 +1,4 @@
 __pycache__/
 .ipynb_checkpoints/
+1_captura_caras/dataset/
+3_cnn_desastres/dataset/

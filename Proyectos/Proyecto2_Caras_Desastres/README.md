@@ -11,8 +11,8 @@ Un video (o la cámara) se recorre cuadro a cuadro:
 |---|---|---|
 | `1_captura_caras/` | Captura de rostros con Haar Cascade (`haarcascade.py`, `captura_avanzada.py`) y dataset de 5 personas | Listo |
 | `2_cnn_caras/` | `CNN_caras.ipynb`: notebook de `Clases/CNN_Sportimages/CNN.ipynb` adaptado a caras | Listo |
-| `3_cnn_desastres/` | CNN de desastres a partir de cuadros de video | Pendiente: código de Dropbox y dataset |
-| `4_tiempo_real/` | `tiempo_real.py`: video + Haar + CNN de caras (+ CNN de desastres cuando exista) | Caras listo |
+| `3_cnn_desastres/` | `extraer_dataset.py` y `CNNriesgo.ipynb`: CNN de desastres a partir de cuadros de video | Listo para `sin nombre.mp4`; con videos nuevos falla (ver su README) |
+| `4_tiempo_real/` | `tiempo_real.py`: caras (Haar + CNN). `desastres_tiempo_real.py`: desastres (CNN). Son programas separados | Listos |
 | `modelos/` | Modelos entrenados (`.keras`) y nombres de las clases (`.json`) | — |
 | `comun.py` | Preprocesamiento compartido por el entrenamiento y el tiempo real | — |
 
@@ -34,6 +34,9 @@ cd ..\..
 
 # 3. Tiempo real: edita `fuente` (0 = cámara o la ruta de un video). ESC para salir
 .venv\Scripts\python.exe Proyectos\Proyecto2_Caras_Desastres\4_tiempo_real\tiempo_real.py
+
+# 4. Desastres en tiempo real (programa aparte, sin caras). ESC para salir
+.venv\Scripts\python.exe Proyectos\Proyecto2_Caras_Desastres\4_tiempo_real\desastres_tiempo_real.py
 ```
 
 ## Decisiones importantes
@@ -42,7 +45,7 @@ cd ..\..
 - **Mismos parámetros de Haar que en la captura:** `detectMultiScale(gray, 1.3, 5)` sobre cuadros reducidos a 720 px.
 - **Separación por bloques.** Los recortes consecutivos son casi iguales, así que el test usa el último 15 % de cada persona y no fotos al azar.
 - **Umbral de 0.70.** Si la CNN no está segura, la cara se marca como "desconocido" en rojo.
-- **Desastres suavizados.** La escena se clasifica cada 5 cuadros y se promedian las últimas 10 predicciones.
+- **Desastres suavizados.** La escena se clasifica cada 3 cuadros y se promedian las últimas 3 predicciones. Con un video, se saltan cuadros para mantener su velocidad normal.
 
 ## Resultados de la CNN de caras
 

@@ -33,6 +33,8 @@ Un juego en el que el jugador **esquiva las 2 pelotas y el perseguidor que ya tr
   - El modo manual registra datos por frame y los exporta a `datos_esquivar.csv` (posición relativa y velocidad de cada pelota, posición relativa del perseguidor, posición del jugador y acción).
   - **Modos de entrenamiento (hechos el 2026-11-26, con scikit-learn):** `entrenar_arbol()` (`DecisionTreeClassifier`) y `entrenar_mlp()` (`StandardScaler` + `MLPClassifier` con 2 capas ocultas de 64 y 32). Los dos aprenden de los datos del modo Manual (o de `datos_esquivar.csv` si no hay datos en memoria) y juegan con `decision_auto()`.
   - Menú: `T` entrena el árbol, `N` entrena la MLP, `A` juega en Auto con el árbol y `R` juega en Auto con la MLP. El menú compara los dos modelos: precisión de prueba y de entrenamiento, y golpes por frames jugados en Auto.
+  - **Mejoras para imitar mejor al jugador (2026-11-26):** los dos modelos reciben variables extra (distancia y dirección a cada peligro, si la pelota se acerca, distancia a las paredes) y se entrenan con los datos reflejados en espejo (×4). La prueba se hace con el último 20 % de los frames. El árbol elige su profundidad y tamaño de hoja con `GridSearchCV`, y la MLP entrena 150 épocas. El entrenamiento corre en otro hilo para no congelar la ventana. Con un jugador simulado, los golpes en Auto bajaron de 22 a 15 con la MLP y de 23 a 21 con el árbol, en 4000 frames; el jugador simulado recibe 12.
+  - `juego_pygame_esquivar_centro_comentado.py`: copia con el mismo código y comentarios que explican los dos modos de entrenamiento.
 ---
 
 ## Proyecto 2. Caras y desastres naturales en tiempo real
@@ -69,8 +71,8 @@ Video (frame a frame)
 
 ### Recursos
 
-- **Código base del entrenamiento de la CNN (Dropbox):** pendiente. El código se compartirá al empezar este proyecto.
-- Todo el proyecto está en `Proyecto2_Caras_Desastres/` (ver su `README.md`). La parte de caras está terminada: captura con Haar, CNN entrenada y script de tiempo real. La CNN de desastres está pendiente.
+- **CNN de desastres:** `3_cnn_desastres/CNNriesgo.ipynb`, adaptado del `CNNriesgo.ipynb` recibido el 2026-11-29. Solo CNN, sin otros modelos. Objetivo: decir en tiempo real el desastre en `sin nombre.mp4`.
+- Todo el proyecto está en `Proyecto2_Caras_Desastres/` (ver su `README.md`). La parte de caras está terminada: captura con Haar, CNN entrenada y script de tiempo real. La CNN de desastres ya entrena y carga en tiempo real, y acierta en `sin nombre.mp4` (video de entrenamiento). Con lugares no vistos acierta el 59 % de las imágenes.
 - La CNN parte de `Clases/CNN_Sportimages/CNN.ipynb`.
 
 ---
