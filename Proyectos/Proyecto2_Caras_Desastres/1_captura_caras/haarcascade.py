@@ -1,13 +1,13 @@
-﻿from pathlib import Path
+from pathlib import Path
 import cv2 as cv
 
 
-persona = 'persona_5'  # yo, persona_2, persona_3, persona_4, persona_5
+persona = 'persona_5'  # Alberto, persona_2, persona_3, persona_4, persona_5
 fuente = r'C:\Users\jarlj\Downloads\8724367-uhd_4096_2160_25fps.mp4'  # 0 = camara; para video: r'C:\Videos\persona2.mp4'
 cada = 1  # Camara rapida: 1; para tomar cada 30 cuadros: 30
 
 base = Path(__file__).resolve().parent
-for nombre in ('yo', 'persona_2', 'persona_3', 'persona_4', 'persona_5'):
+for nombre in ('Alberto', 'persona_2', 'persona_3', 'persona_4', 'persona_5'):
     (base / 'dataset' / nombre).mkdir(parents=True, exist_ok=True)
 carpeta = base / 'dataset' / persona
 carpeta.mkdir(parents=True, exist_ok=True)

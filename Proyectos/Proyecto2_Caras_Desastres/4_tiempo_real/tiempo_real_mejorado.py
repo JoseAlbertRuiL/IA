@@ -37,7 +37,11 @@ promedio = 5           # predicciones que se promedian por cara
 tam_minimo = 40        # lado minimo de una cara, en pixeles del cuadro reducido
 vecinos_fina, vecinos_girada, vecinos_perfil = 6, 7, 9   # evidencia que piden las busquedas extra
 confirmar = 2          # cuadros seguidos que necesita una cara nueva antes de dibujarse
-# Brillo medio (0 a 1) de las caras del entrenamiento: entre 0.39 y 0.61, promedio 0.52.
+# Ajuste de luz (paso 5): DESACTIVADO desde el 2026-12-06. Se hizo cuando la red no tenia fotos
+# con poca luz; ahora las tiene (sesiones nuevas y copias oscurecidas) y aclarar la cara la confunde:
+# con fotos de Alberto no vistas, sin ajuste lo reconoce 90 % y con ajuste 68 %.
+usar_ajuste_luz = False
+# Brillo medio (0 a 1) de las caras del entrenamiento original: entre 0.39 y 0.61, promedio 0.52.
 brillo_min, brillo_max, brillo_meta = 0.38, 0.63, 0.52
 
 clahe = cv.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
@@ -160,12 +164,14 @@ def main():
             encontradas = [(r, e) for r, e, _ in detectar(frame) if r.size]
             probs = []
             if encontradas:
-                lote = np.array([preparar_cara(ajustar_luz(r)) for r, _ in encontradas])
+                lote = np.array([preparar_cara(ajustar_luz(r) if usar_ajuste_luz else r)
+                                 for r, _ in encontradas])
                 probs = caras_model(lote, training=False).numpy()
             for cara in seguimiento.actualizar([(e, p) for (_, e), p in zip(encontradas, probs)]):
                 media = np.mean(cara['probs'], axis=0)
                 i = int(np.argmax(media))
-                conocido = media[i] >= umbral
+                # la clase 'desconocido' (caras de otras personas) tambien se marca en rojo
+                conocido = media[i] >= umbral and personas[i] != 'desconocido'
                 color = (0, 255, 0) if conocido else (0, 0, 255)
                 grosor = 2 if cara['perdida'] == 0 else 1   # linea delgada = cara recordada
                 nombre = f'{personas[i]} {media[i]:.0%}' if conocido else 'desconocido'

@@ -44,7 +44,8 @@ try:
             probs = caras_model.predict(lote, verbose=0)
             for (x, y, w, h), p in zip(rostros, probs):
                 i = int(np.argmax(p))
-                conocido = p[i] >= umbral
+                # la clase 'desconocido' (caras de otras personas) tambien se marca en rojo
+                conocido = p[i] >= umbral and personas[i] != 'desconocido'
                 nombre = f'{personas[i]} {p[i]:.0%}' if conocido else 'desconocido'
                 color = (0, 255, 0) if conocido else (0, 0, 255)
                 cv.rectangle(frame, (x, y), (x+w, y+h), color, 2)

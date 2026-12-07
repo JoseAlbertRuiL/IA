@@ -20,7 +20,7 @@ import keras
 fuente = r'C:\Users\jarlj\Downloads\sin nombre.mp4'   # 0 = camara
 cada_desastre = 3   # clasificar la escena cada N cuadros
 suavizado = 3       # promedio de las ultimas N predicciones
-umbral = 0.80       # PROVISIONAL: debajo de esta confianza se muestra "No seguro"
+umbral = 0.50       # debajo de esta confianza se muestra "No seguro" (modelo con label smoothing, 2026-12-06)
 ancho_ventana = 1280
 
 NARANJA, VERDE, GRIS = (0, 165, 255), (80, 200, 80), (170, 170, 170)
@@ -32,7 +32,7 @@ desastres = json.loads(CLASES_DESASTRES.read_text(encoding='utf-8'))
 alto_d, ancho_d = desastres_model.input_shape[1:3]
 historial = deque(maxlen=suavizado)
 
-NOMBRE_VENTANA = 'Desastres en tiempo real'
+NOMBRE_VENTANA = 'Desastres'
 cap = cv.VideoCapture(fuente)
 cuadro = 0
 leidos = 0
@@ -71,11 +71,11 @@ try:
             media = np.mean(historial, axis=0)
             i = int(np.argmax(media))
             if media[i] < umbral:   # la red duda: mejor no afirmar nada
-                texto, color_texto = f'No seguro ({desastres[i]} {media[i]:.0%})', GRIS
+                texto, color_texto = 'No seguro', GRIS
             elif desastres[i] == 'ninguno':
-                texto, color_texto = f'Sin desastre {media[i]:.0%}', VERDE
+                texto, color_texto = 'Sin desastre', VERDE
             else:
-                texto, color_texto = f'Desastre: {desastres[i]} {media[i]:.0%}', NARANJA
+                texto, color_texto = f'Desastre: {desastres[i]}', NARANJA   # sin porcentaje en pantalla
 
         # --- Mostrar: texto con contorno negro para que se lea en cualquier fondo ---
         alto, ancho = frame.shape[:2]

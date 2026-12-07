@@ -1,4 +1,4 @@
-﻿# Captura de rostros
+# Captura de rostros
 
 Ejecuta desde la raiz del proyecto:
 
@@ -8,7 +8,7 @@ python Proyectos/Proyecto2_Caras_Desastres/1_captura_caras/haarcascade.py
 
 El script conserva la estructura del ejemplo original. Al principio puedes editar:
 
-- `persona = 'yo'`: carpeta de destino (yo, persona_2, persona_3, persona_4 o persona_5).
+- `persona = 'Alberto'`: carpeta de destino (Alberto, persona_2, persona_3, persona_4 o persona_5).
 - `fuente = 0`: camara. Para un video usa una ruta, por ejemplo `fuente = r'C:\Videos\persona2.mp4'`.
 - `cada = 1`: guarda en cada cuadro con una cara detectada. Usa `cada = 30` para muestrear videos cada 30 cuadros.
 

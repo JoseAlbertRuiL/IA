@@ -72,7 +72,7 @@ Video (frame a frame)
 ### Recursos
 
 - **CNN de desastres:** `3_cnn_desastres/CNNriesgo.ipynb`, adaptado del `CNNriesgo.ipynb` recibido el 2026-11-29. Solo CNN, sin otros modelos. Objetivo: decir en tiempo real el desastre en `sin nombre.mp4`.
-- Todo el proyecto está en `Proyecto2_Caras_Desastres/` (ver su `README.md`). La parte de caras está terminada: captura con Haar, CNN entrenada y script de tiempo real. La CNN de desastres ya entrena y carga en tiempo real, y acierta en `sin nombre.mp4` (video de entrenamiento). Con lugares no vistos acierta el 59 % de las imágenes.
+- Todo el proyecto está en `Proyecto2_Caras_Desastres/` (ver su `README.md`). La parte de caras está terminada: captura con Haar, CNN entrenada y script de tiempo real. La CNN de desastres está lista (modelo del 2026-12-06): 97.8 % en `sin nombre.mp4` y 90 % en `Videonuevo.mp4`, que no está en el entrenamiento.
 - La CNN parte de `Clases/CNN_Sportimages/CNN.ipynb`.
 
 ---

@@ -6,12 +6,12 @@ from pathlib import Path
 import cv2 as cv
 
 BASE = Path(__file__).resolve().parent
-PERSONAS = ('yo', 'persona_2', 'persona_3', 'persona_4', 'persona_5')
+PERSONAS = ('Alberto', 'persona_2', 'persona_3', 'persona_4', 'persona_5')
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--persona', choices=PERSONAS, default='yo')
+    parser.add_argument('--persona', choices=PERSONAS, default='Alberto')
     parser.add_argument('--videos', nargs='+', type=Path)
     parser.add_argument('--camara', type=int, default=0)
     parser.add_argument('--cada', type=int, help='Guardar cada N cuadros (camara: 3; video: 30)')
