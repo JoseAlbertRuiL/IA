@@ -20,6 +20,7 @@ import warnings
 from dataclasses import asdict, dataclass
 from typing import Dict, List, Optional, Tuple
 
+import joblib  # guarda y carga los modelos entrenados (viene con scikit-learn)
 import numpy as np
 import pygame
 from sklearn.exceptions import ConvergenceWarning
@@ -144,14 +145,24 @@ NOMBRE_MODELO = {
     MODELO_ARBOL: "Árbol de decisión",
     MODELO_MLP: "Red neuronal MLP",
 }
+# Los modelos entrenados se guardan aquí y se cargan solos al abrir el juego.
+CARPETA_MODELOS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "modelos")
+ARCHIVO_MODELO = {MODELO_ARBOL: "arbol.joblib", MODELO_MLP: "mlp.joblib"}
+
+
+# Tamaño actual de la pantalla (Juego lo actualiza al abrir y al cambiar a pantalla completa).
+# calcular_caracteristicas lo lee al predecir: así la distancia a las paredes sigue siendo
+# correcta aunque se cambie el tamaño de la pantalla después de entrenar.
+PANTALLA: Dict[str, int] = {"ancho": BASE_W, "alto": BASE_H}
 
 
 # ---- preparación de datos (la usan los dos modelos) ----
 # Orden de las columnas de ENTRADAS_MODELO:
 #   0-3 pelota 1 (dx, dy, vx, vy) | 4-7 pelota 2 | 8-9 perseguidor (dx, dy) | 10-11 jugador (x, y)
-def calcular_caracteristicas(X, ancho: int, alto: int) -> np.ndarray:
+def calcular_caracteristicas(X, pantalla: Dict[str, int] = PANTALLA) -> np.ndarray:
     """Agrega a las 12 entradas lo que una persona mira al esquivar:
     qué tan cerca está cada peligro, hacia dónde está y si se acerca."""
+    ancho, alto = pantalla["ancho"], pantalla["alto"]  # tamaño actual de la pantalla
     X = np.asarray(X, dtype=float)
     columnas = [X]
     for b in (0, 4):  # pelota 1 y pelota 2
@@ -216,6 +227,7 @@ class Juego:
     def __init__(self) -> None:
         pygame.init()
         self.w, self.h = tamano_ventana()
+        PANTALLA.update(ancho=self.w, alto=self.h)
         self._ventana = (self.w, self.h)
         self.pantalla = pygame.display.set_mode(self._ventana)
         pygame.display.set_caption("Esquivar pelotas")
@@ -248,6 +260,7 @@ class Juego:
         self.modelo = None
         self.modelo_activo: Optional[str] = None
         self._limpiar_modelos()
+        self.msg_inicio = self._cargar_modelos()  # modelos de entrenamientos anteriores
 
         self.jugador = pygame.Rect(0, 0, *self.player_size)
         self.pelotas: List[Pelota] = []
@@ -421,10 +434,9 @@ class Juego:
         return X, y, origen
 
     def _caracteristicas(self) -> FunctionTransformer:
-        """Paso de los modelos que calcula las variables extra (calcular_caracteristicas)."""
-        return FunctionTransformer(
-            calcular_caracteristicas, kw_args={"ancho": self.w, "alto": self.h}
-        )
+        """Paso de los modelos que calcula las variables extra (calcular_caracteristicas).
+        No recibe el tamaño de la pantalla: lo lee de PANTALLA en cada predicción."""
+        return FunctionTransformer(calcular_caracteristicas)
 
     def _entrenar(self, tipo: str, modelo) -> str:
         """Entrena con el primer 80 % de los frames y mide con el último 20 %."""
@@ -458,9 +470,12 @@ class Juego:
         self.modelos[tipo] = modelo
         self.precision[tipo] = (acc_tr, acc_te)
         self.stats[tipo] = {"frames": 0, "golpes": 0}
+        guardado = self._guardar_modelo(
+            tipo, modelo, {"precision": (acc_tr, acc_te), "frames": len(X), "fecha": time.strftime("%d/%m %H:%M")}
+        )
         msg = (
             f"{NOMBRE_MODELO[tipo]} listo con {len(X)} frames ({origen}): "
-            f"prueba {acc_te:.0%}, entrenamiento {acc_tr:.0%}"
+            f"prueba {acc_te:.0%}, entrenamiento {acc_tr:.0%} | {guardado}"
         )
         if isinstance(modelo, GridSearchCV):
             p = modelo.best_params_
@@ -470,6 +485,39 @@ class Juego:
                 f"{p['decisiontreeclassifier__criterion']}"
             )
         return msg
+
+    # ---- guardar y cargar los modelos entrenados ----
+    def _guardar_modelo(self, tipo: str, modelo, info: Dict[str, object]) -> str:
+        """Guarda el modelo en modelos/ para que el juego lo cargue la próxima vez."""
+        if isinstance(modelo, GridSearchCV):
+            modelo = modelo.best_estimator_  # solo el mejor árbol, no las 40 pruebas
+        try:
+            os.makedirs(CARPETA_MODELOS, exist_ok=True)
+            joblib.dump({"modelo": modelo, **info}, os.path.join(CARPETA_MODELOS, ARCHIVO_MODELO[tipo]))
+            return f"guardado en modelos/{ARCHIVO_MODELO[tipo]}"
+        except Exception as error:  # sin guardar, el modelo igual sirve en esta partida
+            return f"no se pudo guardar: {error}"
+
+    def _cargar_modelos(self) -> str:
+        """Carga los modelos guardados en entrenamientos anteriores, si existen."""
+        cargados, errores = [], []
+        for tipo, archivo in ARCHIVO_MODELO.items():
+            ruta = os.path.join(CARPETA_MODELOS, archivo)
+            if not os.path.exists(ruta):
+                continue
+            try:
+                guardado = joblib.load(ruta)
+                self.modelos[tipo] = guardado["modelo"]
+                self.precision[tipo] = guardado["precision"]
+                cargados.append(f"{NOMBRE_MODELO[tipo]} ({guardado['frames']} frames, {guardado['fecha']})")
+            except Exception as error:
+                errores.append(f"{NOMBRE_MODELO[tipo]}: {error}")
+        partes = []
+        if cargados:
+            partes.append("Modelos cargados: " + ", ".join(cargados))
+        if errores:
+            partes.append("No se pudo cargar: " + "; ".join(errores))
+        return " | ".join(partes)
 
     def _entrenar_sin_congelar(self, entrenar, texto: str) -> str:
         """Entrena en un hilo aparte y mientras tanto mantiene viva la ventana."""
@@ -532,7 +580,7 @@ class Juego:
                 activation="relu",
                 solver="adam",
                 learning_rate_init=0.001,
-                max_iter=150,  # épocas: más que esto memoriza los datos y juega peor
+                max_iter=150,  # épocas: con 500 imitaba peor los frames nuevos (48 % contra 54 %)
                 random_state=42,
             ),
         )
@@ -605,10 +653,11 @@ class Juego:
         pygame.display.flip()
 
     def mostrar_menu(self) -> None:
-        msg = ""
+        msg, self.msg_inicio = self.msg_inicio, ""
         esperando = True
         while esperando and self.corriendo:
             self._dibujar_menu(msg)
+            pygame.time.wait(15)  # pausa corta: sin ella el menú usa un núcleo del procesador al 100 %
             for e in pygame.event.get():
                 if e.type == pygame.QUIT:
                     self.corriendo = False
@@ -619,7 +668,8 @@ class Juego:
                         self.datos.clear()
                         self.modelo = None
                         self.modelo_activo = None
-                        self._limpiar_modelos()
+                        # Los modelos entrenados se conservan (y siguen guardados en modelos/):
+                        # solo se reemplazan al volver a entrenar con T o N.
                         self.colisiones = 0
                         self._reset()
                         esperando = False
@@ -663,6 +713,7 @@ class Juego:
         else:
             self.pantalla = pygame.display.set_mode(self._ventana)
         self.w, self.h = self.pantalla.get_size()
+        PANTALLA.update(ancho=self.w, alto=self.h)  # los modelos ven las paredes nuevas
         self.fondo = pygame.transform.smoothscale(self.fondo, (self.w, self.h))
         self._reset()
 
