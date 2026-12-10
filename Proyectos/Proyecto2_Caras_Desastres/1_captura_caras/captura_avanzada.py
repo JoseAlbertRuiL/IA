@@ -6,7 +6,7 @@ from pathlib import Path
 import cv2 as cv
 
 BASE = Path(__file__).resolve().parent
-PERSONAS = ('Alberto', 'persona_2', 'persona_3', 'persona_4', 'persona_5')
+PERSONAS = ('Alberto', 'Asiatica', 'El Guero', 'Morena', 'Viejito')
 
 
 def main():
